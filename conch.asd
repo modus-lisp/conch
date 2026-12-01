@@ -27,4 +27,14 @@ FFI; the only platform dependency is SBCL's sb-bsd-sockets."
      (:file "scp")
      (:file "sftp")
      (:file "client")
-     (:file "server")))))
+     (:file "server"))))
+  :in-order-to ((asdf:test-op (asdf:test-op "conch/test"))))
+
+;;; Offline: conch's server and conch's client, one process, 127.0.0.1.  The tests
+;;; against a real sshd (inspect/run-test.lisp and its siblings) need one listening on
+;;; port 2222, so they stay out of this system and are run by hand.
+(asdf:defsystem :conch/test
+  :depends-on ("conch")
+  :components ((:module "inspect" :components ((:file "server-test"))))
+  ;; RUN signals an error on a failure: test-op ignores what PERFORM returns.
+  :perform (asdf:test-op (o c) (uiop:symbol-call :conch.server-test :run)))

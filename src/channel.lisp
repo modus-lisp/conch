@@ -312,7 +312,7 @@
     (chan-exec c command)
     (loop until (chan-closed c) do (chan-pump c))
     (chan-close c)
-    (values (coerce (subseq (chan-in c) (chan-in-pos c)) '(simple-array (unsigned-byte 8) (*)))
+    (values (subseq (chan-in c) (chan-in-pos c) (chan-in-fill c))
             (writer-bytes (chan-err c))
             (chan-exit c))))
 

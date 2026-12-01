@@ -92,11 +92,22 @@ Contributions welcome.
 
 ## Running the tests
 
-The `inspect/` scripts exercise each layer against a local `sshd` (client) or the
-`ssh` client (server). See `inspect/run-test.lisp` (exec), `scp-test.lisp`,
-`rec-test.lisp` (recursive scp), `sftp-test.lisp`, `interop-test.lisp` (RSA/ECDSA
-host keys), and `server-test.lisp` (conch's server via conch's client, one
-process).
+```sh
+bin/test
+# conch: every test passed
+```
+
+Offline, in about a second: conch's server and conch's client in one process on
+127.0.0.1 (`inspect/server-test.lisp`) — KEX, the Ed25519 host key, publickey auth and
+exec.  It needs `ssh-keygen` for the keys.  `bin/test` is a Lisp file that runs on
+`$LISP` (default `sbcl`): `LISP=modus bin/test`.  Sibling checkouts of `natrium`,
+`seal` and `cl-transport` beside this one are found by it.
+
+The other `inspect/` scripts exercise each layer against a real `sshd` listening on
+127.0.0.1:2222, with a key in `/tmp/sshtest/`, so they stay out of `bin/test` and are
+run by hand from this directory with `$LISP --script inspect/NAME.lisp`: `run-test.lisp`
+(exec), `scp-test.lisp`, `rec-test.lisp` (recursive scp), `sftp-test.lisp`,
+`interop-test.lisp` (RSA/ECDSA host keys).
 
 MIT. Research / educational; **not audited** — do not use it to protect anything
 that matters without an independent review.
