@@ -202,29 +202,27 @@
 (defun chan-subsystem (c name) (chan-request-1 c "subsystem" name (format nil "subsystem ~a" name)))
 
 ;;; ---- read / write ----------------------------------------------------------
-(defun chan-await-data (c)
-  "Block until more channel data arrives (or the channel ends)."
+(defun chan-await-data (c &optional (have 0))
+  "Block until C holds more than HAVE bytes (or the channel ends)."
   (if (chan-server-side c)
       (sb-thread:with-mutex ((chan-data-lock c))
-        (when (and (zerop (chan-avail c)) (not (chan-eof c)) (not (chan-closed c)))
+        (when (and (<= (chan-avail c) have) (not (chan-eof c)) (not (chan-closed c)))
           (sb-thread:condition-wait (chan-data-cv c) (chan-data-lock c) :timeout 60)))
       (chan-pump c)))
 
 (defun chan-read-exact (c n)
   "Read exactly N bytes of channel data (blocking); error on premature EOF."
-  (loop while (< (chan-avail c) n)
-        do (if (or (chan-eof c) (chan-closed c))
-               (ssh-error "channel: unexpected EOF (have ~d, need ~d)" (chan-avail c) n)
-               (chan-await-data c)))
   (chan-read-into c (make-array n :element-type '(unsigned-byte 8)) 0 n))
 
 (defun chan-read-into (c buf start end)
   "BUF[START,END) filled with C's data (blocking); error on premature EOF.  Returns BUF."
   (let ((n (- end start)))
-    (loop while (< (chan-avail c) n)
-          do (if (or (chan-eof c) (chan-closed c))
-                 (ssh-error "channel: unexpected EOF (have ~d, need ~d)" (chan-avail c) n)
-                 (chan-await-data c)))
+    ;; The end looked at BEFORE the data: a server's reader is another thread, and may add the
+    ;; last bytes and the EOF between two looks here.
+    (loop (let ((end-p (or (chan-eof c) (chan-closed c))) (have (chan-avail c)))
+            (cond ((>= have n) (return))
+                  (end-p (ssh-error "channel: unexpected EOF (have ~d, need ~d)" have n))
+                  (t (chan-await-data c have)))))
     (replace buf (chan-in c) :start1 start :end1 end :start2 (chan-in-pos c))
     (incf (chan-in-pos c) n)
     (chan-compact c)
@@ -252,7 +250,7 @@
   "Read all remaining channel data until EOF; return a fresh byte vector.  Used
    by callers (e.g. git-over-SSH) that consume a stream of unknown length."
   (let ((out (make-writer)))
-    (loop until (and (zerop (chan-avail c)) (chan-eof c)) do
+    (loop until (and (chan-eof c) (zerop (chan-avail c))) do    ; in this order: CHAN-READ-INTO
       (if (zerop (chan-avail c))
           (chan-await-data c)
           (w-raw out (chan-read-exact c (chan-avail c)))))
